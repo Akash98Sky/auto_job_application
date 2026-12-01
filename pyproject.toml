@@ -8,10 +8,10 @@ license = { text = "MIT" }
 requires-python = ">=3.13"
 dependencies = [
     "browser-use>=1.0,<2.0",
+    "cohere>=5.21.1,<6.0",
     "colorlog>=6.10.1,<7.0",
     "dependency-injector>=4.49.1,<5.0",
     "langchain>=1.2.10,<2.0",
-    "langchain-cohere>=0.5.0,<1.0",
     "langchain-core>=1.2.16,<2.0",
     "langgraph>=0.3.0,<2.0",
     "mem0ai>=2.0.2,<3.0",
@@ -32,7 +32,7 @@ requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
 
 [project.scripts]
-apply = "auto_job_application.main:main"
+myjob = "auto_job_application.main:main"
 
 # ── Pytest ────────────────────────────────────────────────────────────────────
 

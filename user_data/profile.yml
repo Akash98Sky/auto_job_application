@@ -2,7 +2,6 @@ job_search:
   sites:
     - indeed
     - linkedin
-    - glassdoor
   location: Bengaluru
   country_indeed: India
   is_remote: true

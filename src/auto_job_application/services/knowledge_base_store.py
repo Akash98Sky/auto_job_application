@@ -1,7 +1,7 @@
+import os
 from pathlib import Path
 from typing import Any
 
-from langchain_cohere import ChatCohere, CohereEmbeddings
 from mem0 import Memory
 from mem0.configs.base import (
     EmbedderConfig,
@@ -34,9 +34,16 @@ class KnowledgeBaseService:
         qdrant_path = str(self.data_dir / "qdrant")
         history_db = str(self.data_dir / "memory_history.db")
 
-        mem0_llm_model = self.llm_config.purposes["mem0_llm"].model
-        mem0_embed_model = self.llm_config.purposes["mem0_embed"].model
-        mem0_rerank_model = self.llm_config.purposes["mem0_rerank"].model
+        mem0_llm_config = self._resolve_openai_config("mem0_llm")
+        mem0_embed_config = self._resolve_openai_config("mem0_embed")
+        mem0_rerank_purpose = self.llm_config.purposes["mem0_rerank"]
+        rerank_provider = self.llm_config.providers.get(mem0_rerank_purpose.provider)
+        rerank_api_key = (rerank_provider.api_key if rerank_provider else "") or os.getenv(
+            "COHERE_API_KEY"
+        )
+        rerank_config: dict[str, Any] = {"model": mem0_rerank_purpose.model}
+        if rerank_api_key:
+            rerank_config["api_key"] = rerank_api_key
 
         config = MemoryConfig(
             history_db_path=history_db,
@@ -48,18 +55,34 @@ class KnowledgeBaseService:
                 },
             ),
             llm=LlmConfig(
-                provider="langchain",
-                config={"model": ChatCohere(model=mem0_llm_model)},
+                provider="openai",
+                config=mem0_llm_config,
             ),
             embedder=EmbedderConfig(
-                provider="langchain",
-                config={"model": CohereEmbeddings(model=mem0_embed_model)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+                provider="openai",
+                config=mem0_embed_config,
             ),
             reranker=RerankerConfig(
-                provider="cohere", config={"model": mem0_rerank_model}
+                provider=mem0_rerank_purpose.provider,
+                config=rerank_config,
             ),
         )
         self.memory = Memory(config=config)
+
+    def _resolve_openai_config(self, purpose_name: str) -> dict[str, Any]:
+        """Builds an OpenAI-compatible mem0 config dict for ``purpose_name``."""
+        purpose = self.llm_config.purposes[purpose_name]
+        provider = self.llm_config.providers[purpose.provider]
+        api_key = provider.api_key or (
+            os.getenv("COHERE_API_KEY") if purpose.provider == "cohere" else None
+        )
+        cfg: dict[str, Any] = {
+            "model": purpose.model,
+            "openai_base_url": provider.base_url,
+        }
+        if api_key:
+            cfg["api_key"] = api_key
+        return cfg
 
     def load_from_directory(self) -> None:
         """Loads all ``.txt`` and ``.md`` files in ``data_dir`` into mem0 under ``applicant``."""

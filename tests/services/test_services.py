@@ -67,6 +67,19 @@ async def test_knowledge_base_service_search_and_close() -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             svc = KnowledgeBaseService(data_dir=tmpdir)
             try:
+                mem_config = mock_mem_cls.call_args.kwargs["config"]
+                assert mem_config.llm.provider == "openai"
+                assert mem_config.llm.config["model"] == "command-a-plus-05-2026"
+                assert (
+                    mem_config.llm.config["openai_base_url"]
+                    == "https://api.cohere.ai/compatibility/v1/"
+                )
+                assert mem_config.embedder.provider == "openai"
+                assert mem_config.embedder.config["model"] == "embed-v4.0"
+                assert (
+                    mem_config.embedder.config["openai_base_url"]
+                    == "https://api.cohere.ai/compatibility/v1/"
+                )
                 results = svc.search("skills")
                 assert results == ["Skill: Python"]
             finally:
