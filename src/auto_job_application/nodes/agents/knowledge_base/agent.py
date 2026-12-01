@@ -1,5 +1,6 @@
 from typing import Any
 
+from ....models.enums import AgentName
 from ....models.workflow import WorkflowState
 from ....services.knowledge_base_store import KnowledgeBaseService
 from ....services.logger import LoggerService
@@ -9,7 +10,7 @@ from ..base import BaseAgent
 class KnowledgeBase(BaseAgent):
     """Business-logic facade and workflow node for applicant profile facts."""
 
-    name: str = "load_profile"
+    name: str = AgentName.LOAD_PROFILE
 
     def __init__(
         self,

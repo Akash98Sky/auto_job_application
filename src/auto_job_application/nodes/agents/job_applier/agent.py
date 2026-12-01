@@ -6,6 +6,7 @@ from typing import Any
 from browser_use import Agent, Browser, Tools
 from browser_use.llm import ChatOpenAI
 
+from ....models.enums import AgentName
 from ....models.workflow import ApplyResult, WorkflowState
 from ....services.llm_providers import LLMProviderService
 from ....services.logger import LoggerService
@@ -15,7 +16,7 @@ from ..base import BaseAgent
 class JobApplier(BaseAgent):
     """Fills and submits job applications via browser automation."""
 
-    name: str = "apply_job"
+    name: str = AgentName.APPLY_JOB
 
     def __init__(
         self,

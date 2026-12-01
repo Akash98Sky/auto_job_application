@@ -1,11 +1,18 @@
 from collections.abc import AsyncIterator, Iterator
 import inspect
+from pathlib import Path
 from typing import Any
 
 from browser_use import Browser
 from dependency_injector import containers, providers
 
-from .config import KNOWLEDGE_BASE_DIR, RESUMES_DIR
+from .models.config import (
+    AppConfig,
+    BrowserConfig,
+    CohereConfig,
+    DataConfig,
+    LLMConfig,
+)
 from .nodes.agents import (
     JobApplier,
     JobExtractor,
@@ -21,9 +28,9 @@ from .services import (
     LoggerService,
     ResumeStorageService,
 )
-from .workflows.apply_urls import ApplyUrlsWorkflow
-from .workflows.search_and_apply import SearchAndApplyWorkflow
-from .workflows.search_only import SearchOnlyWorkflow
+from .workflows import ApplyUrlsWorkflow, BaseWorkflow, SearchAndApplyWorkflow, SearchOnlyWorkflow
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent / "config.yml"
 
 
 def _logger_resource() -> Iterator[LoggerService]:
@@ -45,10 +52,16 @@ async def _browser_resource(
 
 
 async def _kb_store_resource(
-    data_dir: str, logger_service: LoggerService
+    data_config: DataConfig,
+    cohere_config: CohereConfig,
+    logger_service: LoggerService,
 ) -> AsyncIterator[KnowledgeBaseService]:
     """Async resource provider managing KnowledgeBaseService lifecycle."""
-    service = KnowledgeBaseService(data_dir=data_dir, logger_service=logger_service)
+    service = KnowledgeBaseService(
+        data_config=data_config,
+        cohere_config=cohere_config,
+        logger_service=logger_service,
+    )
     try:
         yield service
     finally:
@@ -63,45 +76,50 @@ async def maybe_await(value: Any) -> Any:
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
-    """Dependency-injection container wiring services, granular agent nodes, and workflows."""
+    """Dependency-injection container wiring YAML config, services, agent nodes, and workflows."""
 
     config = providers.Configuration()
-    config.resumes_dir.from_value(RESUMES_DIR)
-    config.knowledge_base_dir.from_value(KNOWLEDGE_BASE_DIR)
-    config.tenant_id.from_value("main")
-    config.max_tabs.from_value(1)
+
+    # Section-wise Pydantic config models
+    data_config = providers.Factory(DataConfig.model_validate, config.data)
+    browser_config = providers.Factory(BrowserConfig.model_validate, config.browser)
+    llm_config = providers.Factory(LLMConfig.model_validate, config.llm)
+    cohere_config = providers.Factory(CohereConfig.model_validate, config.llm.cohere)
+    app_config = providers.Factory(AppConfig.model_validate, config)
 
     # Infrastructure services
     logger_service = providers.Resource(_logger_resource)
     browser_session_service = providers.Singleton(
-        BrowserSessionService, logger_service=logger_service
+        BrowserSessionService,
+        config=browser_config,
+        logger_service=logger_service,
     )
     resume_storage_service = providers.Singleton(
         ResumeStorageService,
-        resumes_dir=config.resumes_dir,
+        config=data_config,
         logger_service=logger_service,
     )
     knowledge_base_service = providers.Resource(
         _kb_store_resource,
-        data_dir=config.knowledge_base_dir,
+        data_config=data_config,
+        cohere_config=cohere_config,
         logger_service=logger_service,
     )
-    llm_provider_service = providers.Singleton(LLMProviderService)
+    llm_provider_service = providers.Singleton(
+        LLMProviderService,
+        config=llm_config,
+    )
 
     # Shared async browser resource
     browser = providers.Resource(
         _browser_resource,
         service=browser_session_service,
-        tenant_id=config.tenant_id,
+        tenant_id=config.browser.tenant_id,
     )
 
     # LLM instances
-    browser_llm = providers.Factory(
-        lambda svc: svc.get_browser_llm(), svc=llm_provider_service
-    )
-    resume_llm = providers.Factory(
-        lambda svc: svc.get_resume_llm(), svc=llm_provider_service
-    )
+    browser_llm = providers.Factory(lambda svc: svc.get_browser_llm(), svc=llm_provider_service)
+    resume_llm = providers.Factory(lambda svc: svc.get_resume_llm(), svc=llm_provider_service)
 
     # Granular agent nodes (BaseNode subclasses)
     knowledge_base = providers.Singleton(
@@ -128,30 +146,37 @@ class ApplicationContainer(containers.DeclarativeContainer):
         fact_lookup=knowledge_base.provided.query,
         available_file_paths=resume_storage_service.provided.list_resume_paths.call(),
         llm=browser_llm,
-        max_tabs=config.max_tabs,
+        max_tabs=config.browser.max_tabs,
         logger_service=logger_service,
     )
 
     # Injectable workflows
-    search_and_apply_workflow = providers.Factory(
-        SearchAndApplyWorkflow,
-        load_profile=knowledge_base,
-        search_jobs=job_finder,
-        extract_jd=job_extractor,
-        filter_fit=job_fit_analyzer,
-        select_resume=resume_ranker,
-        apply_job=job_applier,
-    )
-    apply_urls_workflow = providers.Factory(
-        ApplyUrlsWorkflow,
-        extract_jd=job_extractor,
-        select_resume=resume_ranker,
-        apply_job=job_applier,
-    )
-    search_only_workflow = providers.Factory(
-        SearchOnlyWorkflow,
-        load_profile=knowledge_base,
-        search_jobs=job_finder,
-        extract_jd=job_extractor,
-        filter_fit=job_fit_analyzer,
+    workflows = providers.Singleton(
+        dict[str, BaseWorkflow],
+        providers.Dict(
+            {
+                SearchAndApplyWorkflow.name: providers.Factory(
+                    SearchAndApplyWorkflow,
+                    load_profile=knowledge_base,
+                    search_jobs=job_finder,
+                    extract_jd=job_extractor,
+                    filter_fit=job_fit_analyzer,
+                    select_resume=resume_ranker,
+                    apply_job=job_applier,
+                ),
+                ApplyUrlsWorkflow.name: providers.Factory(
+                    ApplyUrlsWorkflow,
+                    extract_jd=job_extractor,
+                    select_resume=resume_ranker,
+                    apply_job=job_applier,
+                ),
+                SearchOnlyWorkflow.name: providers.Factory(
+                    SearchOnlyWorkflow,
+                    load_profile=knowledge_base,
+                    search_jobs=job_finder,
+                    extract_jd=job_extractor,
+                    filter_fit=job_fit_analyzer,
+                ),
+            }
+        ),
     )

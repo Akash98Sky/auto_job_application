@@ -5,6 +5,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
+from ..models.enums import WorkflowName
 from ..models.workflow import WorkflowState
 from ..nodes.base import BaseNode
 from .base import BaseWorkflow
@@ -13,7 +14,7 @@ from .base import BaseWorkflow
 class ApplyUrlsWorkflow(BaseWorkflow):
     """Workflow: extract_jd -> select_resume -> parallel apply_job."""
 
-    name: str = "apply_urls"
+    name: str = WorkflowName.APPLY_URLS
 
     def __init__(
         self,

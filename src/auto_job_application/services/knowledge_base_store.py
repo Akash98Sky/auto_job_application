@@ -11,12 +11,7 @@ from mem0.configs.base import (
     VectorStoreConfig,
 )
 
-from ..config import (
-    KNOWLEDGE_BASE_DIR,
-    MEM0_EMBED_COHERE_MODEL,
-    MEM0_LLM_COHERE_MODEL,
-    MEM0_RERANK_COHERE_MODEL,
-)
+from ..models.config import CohereConfig, DataConfig
 from .logger import LoggerService
 
 
@@ -25,11 +20,15 @@ class KnowledgeBaseService:
 
     def __init__(
         self,
-        data_dir: str | Path = KNOWLEDGE_BASE_DIR,
+        data_config: DataConfig | None = None,
+        cohere_config: CohereConfig | None = None,
+        data_dir: str | Path | None = None,
         logger_service: LoggerService = LoggerService(),
     ) -> None:
+        self.data_config = data_config or DataConfig()
+        self.cohere_config = cohere_config or CohereConfig()
         self.logger = logger_service.get_logger(self.__class__.__name__)
-        self.data_dir = Path(data_dir)
+        self.data_dir = Path(data_dir or self.data_config.knowledge_base_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
         qdrant_path = str(self.data_dir / "qdrant")
@@ -46,14 +45,14 @@ class KnowledgeBaseService:
             ),
             llm=LlmConfig(
                 provider="langchain",
-                config={"model": ChatCohere(model=MEM0_LLM_COHERE_MODEL)},
+                config={"model": ChatCohere(model=self.cohere_config.mem0_llm_model)},
             ),
             embedder=EmbedderConfig(
                 provider="langchain",
-                config={"model": CohereEmbeddings(model=MEM0_EMBED_COHERE_MODEL)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+                config={"model": CohereEmbeddings(model=self.cohere_config.mem0_embed_model)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
             ),
             reranker=RerankerConfig(
-                provider="cohere", config={"model": MEM0_RERANK_COHERE_MODEL}
+                provider="cohere", config={"model": self.cohere_config.mem0_rerank_model}
             ),
         )
         self.memory = Memory(config=config)
@@ -77,7 +76,9 @@ class KnowledgeBaseService:
 
     def search(self, question: str, limit: int = 5) -> list[Any]:
         """Searches mem0 vector store for applicant facts matching ``question``."""
-        results = self.memory.search(question, user_id="applicant", limit=limit)
+        results = self.memory.search(
+            question, filters={"user_id": "applicant"}, limit=limit
+        )
         return list(results) if results else []
 
     async def close(self) -> None:

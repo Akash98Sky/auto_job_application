@@ -3,6 +3,7 @@ from typing import Any
 from browser_use import Agent, Browser
 from browser_use.llm import ChatOpenAI
 
+from ....models.enums import AgentName
 from ....models.workflow import JobFitResult, JobPosting, WorkflowState
 from ....services.llm_providers import LLMProviderService
 from ....services.logger import LoggerService
@@ -12,7 +13,7 @@ from ..base import BaseAgent
 class JobExtractor(BaseAgent):
     """Extracts job descriptions from target URLs using browser automation."""
 
-    name: str = "extract_jd"
+    name: str = AgentName.EXTRACT_JD
 
     def __init__(
         self,

@@ -1,11 +1,10 @@
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
 
 from langgraph.checkpoint.memory import MemorySaver
 import pytest
 
 from auto_job_application.container import ApplicationContainer
-from auto_job_application.main import run_workflow, validate_workflow_name
+from auto_job_application.main import load_workflow, run_workflow
 from auto_job_application.models.llm_responses import JobFitAnalysis
 from auto_job_application.models.workflow import ApplyResult, JobPosting, WorkflowState
 from auto_job_application.nodes.base import BaseNode
@@ -109,9 +108,8 @@ async def test_search_and_apply_workflow() -> None:
     nodes = _make_stub_nodes()
     wf = SearchAndApplyWorkflow(**nodes)  # type: ignore[arg-type]
     final_state = await run_workflow(
-        "search_and_apply",
+        wf,
         WorkflowState(query="Python Engineer", max_jobs=5),
-        workflow=wf,
     )
 
     assert final_state.profile_summary == "5 years Python & AWS"
@@ -132,7 +130,7 @@ async def test_apply_urls_workflow_parallel_tabs() -> None:
         apply_job=nodes["apply_job"],
     )
     final_state = await run_workflow(
-        "apply_urls",
+        wf,
         WorkflowState(
             target_urls=[
                 "https://example.com/jobs/1",
@@ -140,7 +138,6 @@ async def test_apply_urls_workflow_parallel_tabs() -> None:
             ],
             max_jobs=5,
         ),
-        workflow=wf,
     )
 
     assert len(final_state.results) == 2
@@ -160,9 +157,8 @@ async def test_search_only_workflow_with_checkpointer() -> None:
         filter_fit=nodes["filter_fit"],
     )
     final_state = await run_workflow(
-        "search_only",
+        wf,
         WorkflowState(query="Python Engineer", max_jobs=5),
-        workflow=wf,
         checkpointer=MemorySaver(),
         config={"configurable": {"thread_id": "test-thread-1"}},
     )
@@ -176,37 +172,26 @@ async def test_run_workflow_resolves_from_container() -> None:
     nodes = _make_stub_nodes()
     container = ApplicationContainer()
 
-    mock_kb = MagicMock()
-    mock_kb.load_from_directory = MagicMock()
-    mock_storage = MagicMock()
-    mock_storage.load_resumes = MagicMock()
-
-    container.knowledge_base_service.override(MagicMock(close=AsyncMock()))
-    container.browser.override(MagicMock())
-    container.resume_storage_service.override(mock_storage)
-    container.knowledge_base.override(mock_kb)
-    container.search_only_workflow.override(
-        SearchOnlyWorkflow(
-            load_profile=nodes["load_profile"],
-            search_jobs=nodes["search_jobs"],
-            extract_jd=nodes["extract_jd"],
-            filter_fit=nodes["filter_fit"],
-        )
+    stub_wf = SearchOnlyWorkflow(
+        load_profile=nodes["load_profile"],
+        search_jobs=nodes["search_jobs"],
+        extract_jd=nodes["extract_jd"],
+        filter_fit=nodes["filter_fit"],
     )
+    container.workflows.override({"search_only": stub_wf})
 
     try:
+        wf = await load_workflow("search_only", container)
         final_state = await run_workflow(
-            "search_only",
+            wf,
             WorkflowState(query="Python Engineer", max_jobs=5),
-            container=container,
         )
         assert len(final_state.fit_jobs) == 1
-        mock_storage.load_resumes.assert_called_once()
-        mock_kb.load_from_directory.assert_called_once()
     finally:
         container.reset_override()
 
 
-def test_unknown_workflow_raises() -> None:
+@pytest.mark.asyncio
+async def test_unknown_workflow_raises() -> None:
     with pytest.raises(ValueError, match="Unknown workflow 'nonexistent'"):
-        validate_workflow_name("nonexistent")
+        await load_workflow("nonexistent", ApplicationContainer())

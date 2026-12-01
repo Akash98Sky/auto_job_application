@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from auto_job_application.container import ApplicationContainer
+from auto_job_application.container import DEFAULT_CONFIG_PATH, ApplicationContainer
 from auto_job_application.nodes.agents import (
     JobApplier,
     JobExtractor,
@@ -22,6 +22,8 @@ from auto_job_application.workflows import (
 async def test_application_container_resolves_agents_and_workflows() -> None:
     """Verify ApplicationContainer resolves granular agent nodes and workflows with overrides."""
     container = ApplicationContainer()
+    if DEFAULT_CONFIG_PATH.is_file():
+        container.config.from_yaml(str(DEFAULT_CONFIG_PATH))
 
     mock_browser = MagicMock()
     mock_kb_store = MagicMock()
@@ -44,6 +46,9 @@ async def test_application_container_resolves_agents_and_workflows() -> None:
     try:
         logger_svc = container.logger_service()
         assert logger_svc.get_logger("unit").name == "job_agent.unit"
+        assert container.data_config().resumes_dir
+        assert container.browser_config().max_tabs >= 1
+        assert container.llm_config().cohere.base_url
         kb = container.knowledge_base()
         ranker = container.resume_ranker()
         finder = container.job_finder()
@@ -59,9 +64,10 @@ async def test_application_container_resolves_agents_and_workflows() -> None:
         assert isinstance(applier, JobApplier)
         assert kb.query("skills") == "- Skill: Python"
 
-        wf1 = container.search_and_apply_workflow()
-        wf2 = container.apply_urls_workflow()
-        wf3 = container.search_only_workflow()
+        workflows_map = container.workflows()
+        wf1 = workflows_map["search_and_apply"]
+        wf2 = workflows_map["apply_urls"]
+        wf3 = workflows_map["search_only"]
         assert isinstance(wf1, SearchAndApplyWorkflow)
         assert isinstance(wf2, ApplyUrlsWorkflow)
         assert isinstance(wf3, SearchOnlyWorkflow)

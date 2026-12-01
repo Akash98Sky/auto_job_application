@@ -2,7 +2,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from ..config import RESUMES_DIR
+from ..models.config import DataConfig
 from .logger import LoggerService
 
 
@@ -11,11 +11,13 @@ class ResumeStorageService:
 
     def __init__(
         self,
-        resumes_dir: str | Path = RESUMES_DIR,
+        config: DataConfig | None = None,
+        resumes_dir: str | Path | None = None,
         logger_service: LoggerService = LoggerService(),
     ) -> None:
+        self.config = config or DataConfig()
         self.logger = logger_service.get_logger(self.__class__.__name__)
-        self.resumes_dir = Path(resumes_dir)
+        self.resumes_dir = Path(resumes_dir or self.config.resumes_dir)
         self.resumes_dir.mkdir(parents=True, exist_ok=True)
         self.resumes: dict[str, str] = {}
 

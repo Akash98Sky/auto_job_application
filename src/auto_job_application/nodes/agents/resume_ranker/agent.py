@@ -4,6 +4,7 @@ from typing import Any
 from browser_use.llm import ChatOpenAI
 from pydantic_ai import Agent as PydanticAgent
 
+from ....models.enums import AgentName
 from ....models.workflow import WorkflowState
 from ....services.llm_providers import LLMProviderService
 from ....services.logger import LoggerService
@@ -14,7 +15,7 @@ from ..base import BaseAgent
 class ResumeRanker(BaseAgent):
     """Ranks applicant resumes from ResumeStorageService against a job description."""
 
-    name: str = "select_resume"
+    name: str = AgentName.SELECT_RESUME
 
     def __init__(
         self,

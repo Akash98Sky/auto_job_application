@@ -3,6 +3,7 @@ from typing import Any
 from browser_use.llm import ChatOpenAI
 from pydantic_ai import Agent as PydanticAgent
 
+from ....models.enums import AgentName
 from ....models.llm_responses import JobFitAnalysis
 from ....models.workflow import JobFitResult, WorkflowState
 from ....services.llm_providers import LLMProviderService
@@ -13,7 +14,7 @@ from ..base import BaseAgent
 class JobFitAnalyzer(BaseAgent):
     """Evaluates whether job descriptions fit an applicant profile using an LLM."""
 
-    name: str = "filter_fit"
+    name: str = AgentName.FILTER_FIT
 
     def __init__(
         self,

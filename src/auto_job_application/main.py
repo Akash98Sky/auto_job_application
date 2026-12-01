@@ -8,68 +8,77 @@ Run with:
 
 import argparse
 import asyncio
+from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from .config import validate_config
-from .container import ApplicationContainer, maybe_await
+from .container import DEFAULT_CONFIG_PATH, ApplicationContainer, maybe_await
+from .models.enums import WorkflowName
 from .models.workflow import WorkflowState
 from .services.logger import LoggerService
-from .workflows import WORKFLOWS, BaseWorkflow
+from .workflows import BaseWorkflow
 
 logger = LoggerService().setup()
 
 
-def validate_workflow_name(name: str) -> None:
-    """Raises ValueError if ``name`` is not a registered workflow."""
-    valid_names = {wf.name for wf in WORKFLOWS}
-    if name not in valid_names:
-        available = ", ".join(sorted(valid_names))
+async def load_workflow(name: str, container: ApplicationContainer) -> BaseWorkflow:
+    """Validates ``name`` and resolves the corresponding workflow from ``container.workflows``."""
+    if name not in set(WorkflowName):
+        available = ", ".join(sorted(WorkflowName))
         raise ValueError(f"Unknown workflow '{name}'. Available workflows: {available}")
 
+    workflows_map: dict[str, BaseWorkflow] = await maybe_await(container.workflows())
+    workflow: BaseWorkflow = workflows_map[name]
+    return workflow
 
-async def run_workflow(
-    name: str,
-    initial_state: WorkflowState,
+
+async def init_container(
     *,
     max_tabs: int = 1,
     tenant_id: str = "main",
-    checkpointer: BaseCheckpointSaver[Any] | None = None,
-    config: dict[str, Any] | None = None,
+    config_path: Path = DEFAULT_CONFIG_PATH,
     container: ApplicationContainer | None = None,
-    workflow: BaseWorkflow | None = None,
-) -> WorkflowState:
+) -> ApplicationContainer:
     """
-    Resolves a named workflow from ApplicationContainer (or uses an injected ``workflow``)
-    and executes it, managing container resource initialization and shutdown.
+    Loads environment/YAML config, validates API keys, initializes container resources,
+    and preloads resumes and knowledge base documents.
     """
-    validate_workflow_name(name)
-
-    if workflow is not None:
-        return await workflow.run(initial_state, checkpointer=checkpointer, config=config)
-
+    load_dotenv()
     active_container = container or ApplicationContainer()
-    active_container.config.tenant_id.from_value(tenant_id)
-    active_container.config.max_tabs.from_value(max(1, max_tabs))
-    await maybe_await(active_container.init_resources())
+    if config_path.is_file():
+        active_container.config.from_yaml(config_path)
 
+    active_container.config.browser.tenant_id.from_value(tenant_id)
+    active_container.config.browser.max_tabs.from_value(max(1, max_tabs))
+
+    logger.info("Verifying configuration...")
+    active_container.app_config().validate_api_keys(raise_on_error=True)
+    logger.info("Configuration is valid.")
+
+    await maybe_await(active_container.init_resources())
     try:
         storage = active_container.resume_storage_service()
         storage.load_resumes()
 
         kb = await maybe_await(active_container.knowledge_base())
         kb.load_from_directory()
-
-        provider_name = f"{name}_workflow"
-        resolved_workflow: BaseWorkflow = await maybe_await(
-            getattr(active_container, provider_name)()
-        )
-        return await resolved_workflow.run(
-            initial_state, checkpointer=checkpointer, config=config
-        )
-    finally:
+        return active_container
+    except Exception:
         await maybe_await(active_container.shutdown_resources())
+        raise
+
+
+async def run_workflow(
+    workflow: BaseWorkflow,
+    initial_state: WorkflowState,
+    *,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+    config: dict[str, Any] | None = None,
+) -> WorkflowState:
+    """Executes a ready ``workflow`` and returns the final WorkflowState."""
+    return await workflow.run(initial_state, checkpointer=checkpointer, config=config)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -80,9 +89,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--workflow",
-        choices=sorted(wf.name for wf in WORKFLOWS),
-        default="apply_urls",
-        help="Workflow to execute (default: apply_urls).",
+        choices=sorted(WorkflowName),
+        default=WorkflowName.APPLY_URLS,
+        help=f"Workflow to execute (default: {WorkflowName.APPLY_URLS}).",
     )
     parser.add_argument(
         "--query",
@@ -112,30 +121,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def _async_main(args: argparse.Namespace) -> WorkflowState:
-    logger.info("Verifying configuration...")
-    validate_config(raise_on_error=True)
-    logger.info("Configuration is valid.")
+    container = await init_container(max_tabs=max(1, args.max_tabs))
+    try:
+        initial_state = WorkflowState(
+            query=args.query,
+            target_urls=list(args.urls),
+            max_jobs=max(1, args.limit),
+        )
+        workflow = await load_workflow(args.workflow, container)
+        logger.info(f"Starting workflow '{args.workflow}' (max_tabs={args.max_tabs})...")
+        final_state = await run_workflow(workflow, initial_state)
 
-    initial_state = WorkflowState(
-        query=args.query,
-        target_urls=list(args.urls),
-        max_jobs=max(1, args.limit),
-    )
-
-    logger.info(f"Starting workflow '{args.workflow}' (max_tabs={args.max_tabs})...")
-    final_state = await run_workflow(
-        args.workflow,
-        initial_state,
-        max_tabs=max(1, args.max_tabs),
-    )
-
-    succeeded = sum(1 for r in final_state.results if r.success)
-    logger.info(
-        f"Workflow '{args.workflow}' finished: "
-        f"{len(final_state.fit_jobs)} fitting job(s), "
-        f"{succeeded}/{len(final_state.results)} application(s) succeeded."
-    )
-    return final_state
+        succeeded = sum(1 for r in final_state.results if r.success)
+        logger.info(
+            f"Workflow '{args.workflow}' finished: "
+            f"{len(final_state.fit_jobs)} fitting job(s), "
+            f"{succeeded}/{len(final_state.results)} application(s) succeeded."
+        )
+        return final_state
+    finally:
+        await maybe_await(container.shutdown_resources())
 
 
 def main(argv: list[str] | None = None) -> None:

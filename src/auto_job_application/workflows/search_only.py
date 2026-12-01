@@ -4,6 +4,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from ..models.enums import WorkflowName
 from ..models.workflow import WorkflowState
 from ..nodes.base import BaseNode
 from .base import BaseWorkflow
@@ -12,7 +13,7 @@ from .base import BaseWorkflow
 class SearchOnlyWorkflow(BaseWorkflow):
     """Workflow: load_profile -> search_jobs -> extract_jd -> filter_fit."""
 
-    name: str = "search_only"
+    name: str = WorkflowName.SEARCH_ONLY
 
     def __init__(
         self,

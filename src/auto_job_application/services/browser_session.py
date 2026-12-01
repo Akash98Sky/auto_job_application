@@ -1,17 +1,23 @@
 import asyncio
 import atexit
+from pathlib import Path
 from typing import Any
 
 from browser_use import Browser
 
-from ..config import BROWSER_EXECUTABLE_PATH, BROWSER_USER_DATA_DIR
+from ..models.config import BrowserConfig
 from .logger import LoggerService
 
 
 class BrowserSessionService:
     """Manages a multi-tenant pool of browser-use Browser instances and orphan cleanup."""
 
-    def __init__(self, logger_service: LoggerService = LoggerService()) -> None:
+    def __init__(
+        self,
+        config: BrowserConfig | None = None,
+        logger_service: LoggerService = LoggerService(),
+    ) -> None:
+        self.config = config or BrowserConfig()
         self.logger = logger_service.get_logger(self.__class__.__name__)
         self._by_tenant: dict[str, Browser] = {}
         self._cleanup_tasks: set[asyncio.Task[Any]] = set()
@@ -50,8 +56,9 @@ class BrowserSessionService:
             self.logger.info(f"Creating new browser session for tenant: '{tenant_id}'...")
             try:
                 browser = Browser(
-                    executable_path=BROWSER_EXECUTABLE_PATH,
-                    user_data_dir=BROWSER_USER_DATA_DIR,
+                    kind='chromium',
+                    executable_path=self.config.executable_path,
+                    user_data_dir=Path(self.config.user_data_dir).resolve(),
                     keep_alive=True,
                 )
                 await browser.start()

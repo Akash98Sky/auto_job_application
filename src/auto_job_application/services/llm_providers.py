@@ -1,32 +1,28 @@
 from browser_use.llm import ChatOpenAI
 
-from ..config import (
-    BROWSER_AGENT_COHERE_MODEL,
-    COHERE_API_KEY,
-    COHERE_BASE_URL,
-    GROQ_API_KEY,
-    RESUME_AGENT_GROQ_MODEL,
-)
-from ..llm import CohereCompatChatOpenAI
+from ..models.config import LLMConfig
 
 
 class LLMProviderService:
     """Factory service providing configured LLM clients for agents."""
 
+    def __init__(self, config: LLMConfig | None = None) -> None:
+        self.config = config or LLMConfig()
+
     def get_browser_llm(self) -> ChatOpenAI:
         """Returns the Cohere-compatible ChatOpenAI model for browser/fit agents."""
-        return CohereCompatChatOpenAI(
-            base_url=COHERE_BASE_URL,
-            model=BROWSER_AGENT_COHERE_MODEL,
-            api_key=COHERE_API_KEY,
-            reasoning_effort="low",
+        return ChatOpenAI(
+            base_url=self.config.groq.base_url,
+            model=self.config.groq.browser_model,
+            api_key=self.config.groq.api_key,
+            reasoning_effort="medium",
         )
 
     def get_resume_llm(self) -> ChatOpenAI:
         """Returns the Groq-backed ChatOpenAI model for resume ranking."""
         return ChatOpenAI(
-            model=RESUME_AGENT_GROQ_MODEL,
-            base_url="https://api.groq.com/openai/v1",
-            api_key=GROQ_API_KEY,
+            model=self.config.groq.resume_model,
+            base_url=self.config.groq.base_url,
+            api_key=self.config.groq.api_key,
             temperature=0,
         )

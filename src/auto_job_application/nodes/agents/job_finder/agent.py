@@ -3,6 +3,7 @@ from typing import Any
 from browser_use import Agent, Browser
 from browser_use.llm import ChatOpenAI
 
+from ....models.enums import AgentName
 from ....models.workflow import JobPosting, WorkflowState
 from ....services.llm_providers import LLMProviderService
 from ....services.logger import LoggerService
@@ -12,7 +13,7 @@ from ..base import BaseAgent
 class JobFinder(BaseAgent):
     """Discovers matching job postings using browser automation."""
 
-    name: str = "search_jobs"
+    name: str = AgentName.SEARCH_JOBS
 
     def __init__(
         self,
