@@ -6,40 +6,55 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
 from ..models.workflow import WorkflowState
-from .nodes import make_apply_job_node, make_extract_jd_node, make_select_resume_node
-from .runtime import WorkflowRuntime
+from ..nodes.base import BaseNode
+from .base import BaseWorkflow
 
 
-def _fan_out_applications(state: WorkflowState) -> list[Send] | str:
-    """Routes each target job to a parallel apply_job branch via LangGraph Send."""
-    if not state.fit_jobs:
-        return END
-    return [
-        Send(
-            "apply_job",
-            {
-                "job_url": fit_result.job.url,
-                "resume_path": state.selected_resumes.get(fit_result.job.url),
-            },
+class ApplyUrlsWorkflow(BaseWorkflow):
+    """Workflow: extract_jd -> select_resume -> parallel apply_job."""
+
+    name: str = "apply_urls"
+
+    def __init__(
+        self,
+        extract_jd: BaseNode,
+        select_resume: BaseNode,
+        apply_job: BaseNode,
+    ) -> None:
+        self.extract_jd = extract_jd
+        self.select_resume = select_resume
+        self.apply_job = apply_job
+
+    def _fan_out_applications(self, state: WorkflowState) -> list[Send] | str:
+        if not state.fit_jobs:
+            return END
+        return [
+            Send(
+                self.apply_job.name,
+                {
+                    "job_url": fit_result.job.url,
+                    "resume_path": state.selected_resumes.get(fit_result.job.url),
+                },
+            )
+            for fit_result in state.fit_jobs
+        ]
+
+    def build_graph(
+        self,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
+    ) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
+        graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+
+        for node in (self.extract_jd, self.select_resume, self.apply_job):
+            graph.add_node(node.name, node)
+
+        graph.add_edge(START, self.extract_jd.name)
+        graph.add_edge(self.extract_jd.name, self.select_resume.name)
+        graph.add_conditional_edges(
+            self.select_resume.name,
+            self._fan_out_applications,
+            [self.apply_job.name, END],
         )
-        for fit_result in state.fit_jobs
-    ]
+        graph.add_edge(self.apply_job.name, END)
 
-
-def build_apply_urls_graph(
-    runtime: WorkflowRuntime,
-    checkpointer: BaseCheckpointSaver[Any] | None = None,
-) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
-    """Builds the explicit-URLs -> extract JD -> resume select -> parallel apply workflow."""
-    graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
-
-    graph.add_node("extract_jd", make_extract_jd_node(runtime))
-    graph.add_node("select_resume", make_select_resume_node(runtime))
-    graph.add_node("apply_job", make_apply_job_node(runtime))
-
-    graph.add_edge(START, "extract_jd")
-    graph.add_edge("extract_jd", "select_resume")
-    graph.add_conditional_edges("select_resume", _fan_out_applications, ["apply_job", END])
-    graph.add_edge("apply_job", END)
-
-    return graph.compile(checkpointer=checkpointer)
+        return graph.compile(checkpointer=checkpointer)

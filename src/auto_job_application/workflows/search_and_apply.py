@@ -6,50 +6,71 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
 from ..models.workflow import WorkflowState
-from .nodes import (
-    make_apply_job_node,
-    make_extract_and_filter_node,
-    make_load_profile_node,
-    make_search_jobs_node,
-    make_select_resume_node,
-)
-from .runtime import WorkflowRuntime
+from ..nodes.base import BaseNode
+from .base import BaseWorkflow
 
 
-def _fan_out_applications(state: WorkflowState) -> list[Send] | str:
-    """Routes each fitting job to a parallel apply_job branch via LangGraph Send."""
-    if not state.fit_jobs:
-        return END
-    return [
-        Send(
-            "apply_job",
-            {
-                "job_url": fit_result.job.url,
-                "resume_path": state.selected_resumes.get(fit_result.job.url),
-            },
+class SearchAndApplyWorkflow(BaseWorkflow):
+    """Workflow: load_profile -> search_jobs -> extract_jd -> filter_fit -> select_resume -> apply_job."""
+
+    name: str = "search_and_apply"
+
+    def __init__(
+        self,
+        load_profile: BaseNode,
+        search_jobs: BaseNode,
+        extract_jd: BaseNode,
+        filter_fit: BaseNode,
+        select_resume: BaseNode,
+        apply_job: BaseNode,
+    ) -> None:
+        self.load_profile = load_profile
+        self.search_jobs = search_jobs
+        self.extract_jd = extract_jd
+        self.filter_fit = filter_fit
+        self.select_resume = select_resume
+        self.apply_job = apply_job
+
+    def _fan_out_applications(self, state: WorkflowState) -> list[Send] | str:
+        if not state.fit_jobs:
+            return END
+        return [
+            Send(
+                self.apply_job.name,
+                {
+                    "job_url": fit_result.job.url,
+                    "resume_path": state.selected_resumes.get(fit_result.job.url),
+                },
+            )
+            for fit_result in state.fit_jobs
+        ]
+
+    def build_graph(
+        self,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
+    ) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
+        graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+
+        for node in (
+            self.load_profile,
+            self.search_jobs,
+            self.extract_jd,
+            self.filter_fit,
+            self.select_resume,
+            self.apply_job,
+        ):
+            graph.add_node(node.name, node)
+
+        graph.add_edge(START, self.load_profile.name)
+        graph.add_edge(self.load_profile.name, self.search_jobs.name)
+        graph.add_edge(self.search_jobs.name, self.extract_jd.name)
+        graph.add_edge(self.extract_jd.name, self.filter_fit.name)
+        graph.add_edge(self.filter_fit.name, self.select_resume.name)
+        graph.add_conditional_edges(
+            self.select_resume.name,
+            self._fan_out_applications,
+            [self.apply_job.name, END],
         )
-        for fit_result in state.fit_jobs
-    ]
+        graph.add_edge(self.apply_job.name, END)
 
-
-def build_search_and_apply_graph(
-    runtime: WorkflowRuntime,
-    checkpointer: BaseCheckpointSaver[Any] | None = None,
-) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
-    """Builds the search -> fit filter -> resume select -> parallel apply LangGraph workflow."""
-    graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
-
-    graph.add_node("load_profile", make_load_profile_node(runtime))
-    graph.add_node("search_jobs", make_search_jobs_node(runtime))
-    graph.add_node("extract_and_filter", make_extract_and_filter_node(runtime))
-    graph.add_node("select_resume", make_select_resume_node(runtime))
-    graph.add_node("apply_job", make_apply_job_node(runtime))
-
-    graph.add_edge(START, "load_profile")
-    graph.add_edge("load_profile", "search_jobs")
-    graph.add_edge("search_jobs", "extract_and_filter")
-    graph.add_edge("extract_and_filter", "select_resume")
-    graph.add_conditional_edges("select_resume", _fan_out_applications, ["apply_job", END])
-    graph.add_edge("apply_job", END)
-
-    return graph.compile(checkpointer=checkpointer)
+        return graph.compile(checkpointer=checkpointer)

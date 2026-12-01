@@ -5,28 +5,40 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from ..models.workflow import WorkflowState
-from .nodes import (
-    make_extract_and_filter_node,
-    make_load_profile_node,
-    make_search_jobs_node,
-)
-from .runtime import WorkflowRuntime
+from ..nodes.base import BaseNode
+from .base import BaseWorkflow
 
 
-def build_search_only_graph(
-    runtime: WorkflowRuntime,
-    checkpointer: BaseCheckpointSaver[Any] | None = None,
-) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
-    """Builds the search -> fit filter discovery-only LangGraph workflow."""
-    graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+class SearchOnlyWorkflow(BaseWorkflow):
+    """Workflow: load_profile -> search_jobs -> extract_jd -> filter_fit."""
 
-    graph.add_node("load_profile", make_load_profile_node(runtime))
-    graph.add_node("search_jobs", make_search_jobs_node(runtime))
-    graph.add_node("extract_and_filter", make_extract_and_filter_node(runtime))
+    name: str = "search_only"
 
-    graph.add_edge(START, "load_profile")
-    graph.add_edge("load_profile", "search_jobs")
-    graph.add_edge("search_jobs", "extract_and_filter")
-    graph.add_edge("extract_and_filter", END)
+    def __init__(
+        self,
+        load_profile: BaseNode,
+        search_jobs: BaseNode,
+        extract_jd: BaseNode,
+        filter_fit: BaseNode,
+    ) -> None:
+        self.load_profile = load_profile
+        self.search_jobs = search_jobs
+        self.extract_jd = extract_jd
+        self.filter_fit = filter_fit
 
-    return graph.compile(checkpointer=checkpointer)
+    def build_graph(
+        self,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
+    ) -> CompiledStateGraph[WorkflowState, Any, Any, Any]:
+        graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+
+        for node in (self.load_profile, self.search_jobs, self.extract_jd, self.filter_fit):
+            graph.add_node(node.name, node)
+
+        graph.add_edge(START, self.load_profile.name)
+        graph.add_edge(self.load_profile.name, self.search_jobs.name)
+        graph.add_edge(self.search_jobs.name, self.extract_jd.name)
+        graph.add_edge(self.extract_jd.name, self.filter_fit.name)
+        graph.add_edge(self.filter_fit.name, END)
+
+        return graph.compile(checkpointer=checkpointer)

@@ -1,4 +1,4 @@
-from auto_job_application.__main__ import parse_args
+from auto_job_application.main import parse_args
 
 
 def test_parse_args_search_and_apply() -> None:

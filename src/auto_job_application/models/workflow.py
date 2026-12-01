@@ -43,10 +43,10 @@ class WorkflowState(BaseModel):
     profile_summary: str = Field(
         default="", description="Applicant profile summary retrieved from the knowledge base"
     )
-    discovered_jobs: Annotated[list[JobPosting], operator.add] = Field(
+    discovered_jobs: list[JobPosting] = Field(
         default_factory=list, description="Discovered or scraped job postings"
     )
-    fit_jobs: Annotated[list[JobFitResult], operator.add] = Field(
+    fit_jobs: list[JobFitResult] = Field(
         default_factory=list, description="Jobs that passed fit analysis"
     )
     selected_resumes: dict[str, str] = Field(
