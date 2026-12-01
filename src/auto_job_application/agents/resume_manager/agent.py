@@ -1,12 +1,12 @@
 from pathlib import Path
 
-from browser_use.llm import BaseChatModel, ChatGroq, UserMessage
-from langchain_core.prompts import PromptTemplate
+from browser_use.llm import ChatOpenAI
+from pydantic_ai import Agent as PydanticAgent
 from pypdf import PdfReader
 
-from ..config import RESUME_AGENT_GROQ_MODEL, RESUMES_DIR
-from ..logger_config import get_logger
-from .base_agent import BaseAgent
+from ...config import GROQ_API_KEY, RESUME_AGENT_GROQ_MODEL, RESUMES_DIR
+from ...logger_config import get_logger
+from ..base import BaseAgent
 
 logger = get_logger(__name__)
 
@@ -20,13 +20,13 @@ class ResumeManagerAgent(BaseAgent):
         BaseAgent
     """
 
-    def __init__(self, resumes_dir: str = RESUMES_DIR, llm: BaseChatModel | None = None):
+    def __init__(self, resumes_dir: str = RESUMES_DIR, llm: ChatOpenAI | None = None) -> None:
         """
         Initializes the ResumeManagerAgent with a specified resumes directory and LLM client.
 
         Args:
             resumes_dir (str): Path to the directory containing resume PDF files.
-            llm (BaseChatModel, optional): An optional pre-initialized ChatModel instance.
+            llm (ChatOpenAI, optional): An optional pre-initialized ChatOpenAI instance.
         """
         self.resumes_dir = Path(resumes_dir)
         self.resumes_dir.mkdir(parents=True, exist_ok=True)
@@ -34,7 +34,12 @@ class ResumeManagerAgent(BaseAgent):
         super().__init__()
 
         # Initialize an LLM for ranking, or use the one provided
-        self.llm = llm or ChatGroq(model=RESUME_AGENT_GROQ_MODEL, temperature=0)
+        self.llm = llm or ChatOpenAI(
+            model=RESUME_AGENT_GROQ_MODEL,
+            base_url="https://api.groq.com/openai/v1",
+            api_key=GROQ_API_KEY,
+            temperature=0,
+        )
 
     def load_resumes(self) -> None:
         """
@@ -65,6 +70,19 @@ class ResumeManagerAgent(BaseAgent):
         """
         return self.resumes_dir
 
+    def list_resume_paths(self) -> list[str]:
+        """
+        Returns resolved absolute paths for all loaded resumes (or PDFs in resumes_dir).
+
+        Returns:
+            list[str]: List of absolute path strings to resume PDF files.
+        """
+        if self.resumes:
+            return [str(Path(path).resolve()) for path in self.resumes]
+        if not self.resumes_dir.exists():
+            return []
+        return [str(pdf_path.resolve()) for pdf_path in self.resumes_dir.glob("*.pdf")]
+
     async def get_best_resume(self, job_description: str) -> str:
         """
         Ranks all loaded resumes against the given job description using an LLM.
@@ -87,32 +105,20 @@ class ResumeManagerAgent(BaseAgent):
             self.logger.info(f"Only one resume found: {Path(best_resume).name}")
             return str(Path(best_resume).absolute())
 
-        # Rank resumes against job description using LLM
-        prompt_template = PromptTemplate(
-            input_variables=["resumes_text", "job_description"],
-            template="""You are an expert technical recruiter analyzing resumes against a job description.
-Your goal is to choose the BEST resume ID for the job.
-
-Job Description:
-{job_description}
-
-Available Resumes:
-{resumes_text}
-
-Output ONLY the "Resume ID" value of the best matching resume, nothing else. No explanation.""",
-        )
-
         resumes_text = ""
         for i, (path, text) in enumerate(self.resumes.items()):
             resumes_text += f"Resume ID: {i}\nFile: {path}\nContent:\n{text[:2000]}\n\n"  # truncating content for context length
 
         try:
-            prompt = prompt_template.format(
-                resumes_text=resumes_text, job_description=job_description[:2000]
-            )  # truncating job description
-            result = await self.llm.ainvoke(messages=[UserMessage(content=prompt)])
+            prompt = self.get_prompt(
+                "resume_rank",
+                resumes_text=resumes_text,
+                job_description=job_description[:2000],
+            )
+            rank_agent = PydanticAgent(model=self.llm.pydantic_model())
+            result = await rank_agent.run(prompt)
 
-            selected_id_str = str(result.completion).strip()
+            selected_id_str = str(result.output).strip()
             self.logger.info(f"LLM Selected Resume ID: {selected_id_str}")
 
             try:
@@ -136,7 +142,7 @@ if __name__ == "__main__":
 
     load_dotenv()
 
-    async def run_test():
+    async def run_test() -> None:
         rm = ResumeManagerAgent()
         rm.load_resumes()
         if rm.resumes:

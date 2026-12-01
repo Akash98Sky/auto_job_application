@@ -1,7 +1,9 @@
-from typing import Any
+from typing import Any, cast
 
-from browser_use.llm import ChatOpenAI
+from browser_use.llm import ChatOpenAI, compatible_profile
 from openai import AsyncOpenAI
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
 
 UNSUPPORTED_KEYS = {
     "allOf",
@@ -54,8 +56,13 @@ def clean_schema(obj: Any) -> Any:
 
 
 class CohereCompatChatOpenAI(ChatOpenAI):
-    def get_client(self) -> AsyncOpenAI:
-        client = super().get_client()
+    """ChatOpenAI subclass that strips JSON Schema keywords unsupported by Cohere."""
+
+    def pydantic_model(self) -> OpenAIChatModel:
+        client = AsyncOpenAI(
+            api_key=self.api_key or None,
+            base_url=self.base_url,
+        )
         original_create = client.chat.completions.create
 
         async def patched_create(*args: Any, **kwargs: Any) -> Any:
@@ -65,4 +72,9 @@ class CohereCompatChatOpenAI(ChatOpenAI):
             return await original_create(*args, **kwargs)
 
         client.chat.completions.create = patched_create  # type: ignore[method-assign]
-        return client
+        provider = OpenAIProvider(openai_client=client)
+        return OpenAIChatModel(
+            self.model,
+            provider=provider,
+            profile=cast("Any", compatible_profile()),
+        )

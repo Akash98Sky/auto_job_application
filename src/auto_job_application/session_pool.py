@@ -2,7 +2,7 @@ import atexit
 
 from browser_use import Browser
 
-from .config import BROWSER_EXECUTABLE_PATH, BROWSER_PROFILE_DIR, BROWSER_USER_DATA_DIR
+from .config import BROWSER_EXECUTABLE_PATH, BROWSER_USER_DATA_DIR
 from .logger_config import get_logger
 
 logger = get_logger(__name__)
@@ -68,8 +68,6 @@ class SessionPool:
                 b = Browser(
                     executable_path=BROWSER_EXECUTABLE_PATH,
                     user_data_dir=BROWSER_USER_DATA_DIR,
-                    profile_directory=BROWSER_PROFILE_DIR,
-                    args=["--disable-extensions"],
                     keep_alive=True,
                 )
                 await b.start()

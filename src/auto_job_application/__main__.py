@@ -1,88 +1,92 @@
 """Entry point for the auto-job-application package.
 
 Run with:
-    uv run apply
-    python -m auto_job_application
+    uv run apply --workflow search_and_apply --query "Python Developer" --limit 5
+    uv run apply --workflow apply_urls --urls https://example.com/job/1
+    python -m auto_job_application --help
 """
 
+import argparse
 import asyncio
 
-from auto_job_application.agents import (
-    JobApplicationAgent,
-    JobSearchAgent,
-    KnowledgeBaseAgent,
-    ResumeManagerAgent,
-)
 from auto_job_application.config import validate_config
 from auto_job_application.logger_config import setup_logger
-from auto_job_application.session_pool import SessionPool
+from auto_job_application.models.workflow import WorkflowState
+from auto_job_application.workflows import WORKFLOW_REGISTRY, run_workflow
 
 logger = setup_logger()
 
 
-async def _async_main():
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parses command-line arguments for workflow selection and parameters."""
+    parser = argparse.ArgumentParser(
+        prog="apply",
+        description="Run automated job search and application workflows.",
+    )
+    parser.add_argument(
+        "--workflow",
+        choices=sorted(WORKFLOW_REGISTRY.keys()),
+        default="apply_urls",
+        help="Workflow to execute (default: apply_urls).",
+    )
+    parser.add_argument(
+        "--query",
+        type=str,
+        default=None,
+        help="Job search query (used by search_and_apply and search_only).",
+    )
+    parser.add_argument(
+        "--urls",
+        nargs="+",
+        default=[],
+        help="Explicit job posting URLs (used by apply_urls).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=5,
+        help="Maximum number of jobs to process (default: 5).",
+    )
+    parser.add_argument(
+        "--max-tabs",
+        type=int,
+        default=1,
+        help="Maximum parallel browser tabs for applications (default: 1).",
+    )
+    return parser.parse_args(argv)
+
+
+async def _async_main(args: argparse.Namespace) -> WorkflowState:
     logger.info("Verifying configuration...")
     validate_config(raise_on_error=True)
     logger.info("Configuration is valid.")
 
-    session_pool = None
-    knowledge_base = None
-    resume_manager = None
-    search_agent = None
-    application_agent = None
-    try:
-        session_pool = SessionPool()
-        browser = await session_pool.get_or_create("main")
+    initial_state = WorkflowState(
+        query=args.query,
+        target_urls=list(args.urls),
+        max_jobs=max(1, args.limit),
+    )
 
-        knowledge_base = KnowledgeBaseAgent()
-        knowledge_base.load_from_directory()
+    logger.info(f"Starting workflow '{args.workflow}' (max_tabs={args.max_tabs})...")
+    final_state = await run_workflow(
+        args.workflow,
+        initial_state,
+        max_tabs=max(1, args.max_tabs),
+    )
 
-        resume_manager = ResumeManagerAgent()
-        resume_manager.load_resumes()
-
-        # Initialize both agents
-        search_agent = JobSearchAgent(browser=browser, knowledge_base=knowledge_base)
-        application_agent = JobApplicationAgent(
-            browser=browser,
-            knowledge_base=knowledge_base,
-            resume_manager=resume_manager,
-        )
-
-        # Example 1: Search for jobs and get filtered results
-        # job_results = await search_agent.search_and_filter_jobs("Python Developer", limit=5)
-        # logger.info(f"Found {len(job_results)} fitting jobs:")
-        # for job in job_results:
-        #     logger.info(f"  - {job['url']}: {job['reasoning']}")
-
-        # Example 2: Apply to a specific job URL
-        job_url = "https://www.digicert.com/careers?gh_jid=8929241002"  # Provide target job URL
-        logger.info(f"Starting job application on: {job_url}")
-
-        await asyncio.sleep(2)  # Add a delay to allow browser initialization
-        history = await application_agent.apply_to_job(job_url)
-        return history
-    except Exception as e:
-        logger.error(f"Error occurred: {e}")
-        raise e
-    finally:
-        logger.info("Initiating application cleanup and releasing active resources...")
-        # Asynchronously close and clean up all agent resources
-        if search_agent:
-            await search_agent.close()
-        if application_agent:
-            await application_agent.close()
-        if knowledge_base:
-            await knowledge_base.close()
-        if resume_manager:
-            await resume_manager.close()
-        if session_pool:
-            await session_pool.close_all()
-        logger.info("Cleanup completed successfully.")
+    succeeded = sum(1 for r in final_state.results if r.success)
+    logger.info(
+        f"Workflow '{args.workflow}' finished: "
+        f"{len(final_state.fit_jobs)} fitting job(s), "
+        f"{succeeded}/{len(final_state.results)} application(s) succeeded."
+    )
+    return final_state
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Sync entry point for the `apply` console script."""
-    asyncio.run(_async_main())
+    args = parse_args(argv)
+    asyncio.run(_async_main(args))
 
 
 if __name__ == "__main__":

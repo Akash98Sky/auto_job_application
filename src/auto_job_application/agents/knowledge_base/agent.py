@@ -10,14 +10,14 @@ from mem0.configs.base import (
     VectorStoreConfig,
 )
 
-from ..config import (
+from ...config import (
     KNOWLEDGE_BASE_DIR,
     MEM0_EMBED_COHERE_MODEL,
     MEM0_LLM_COHERE_MODEL,
     MEM0_RERANK_COHERE_MODEL,
 )
-from ..logger_config import get_logger
-from .base_agent import BaseAgent
+from ...logger_config import get_logger
+from ..base import BaseAgent
 
 logger = get_logger(__name__)
 
@@ -61,7 +61,7 @@ class KnowledgeBaseAgent(BaseAgent):
             ),
             embedder=EmbedderConfig(
                 provider="langchain",
-                config={"model": CohereEmbeddings(model=MEM0_EMBED_COHERE_MODEL)},  # pyright: ignore[reportCallIssue]
+                config={"model": CohereEmbeddings(model=MEM0_EMBED_COHERE_MODEL)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
             ),
             reranker=RerankerConfig(
                 provider="cohere", config={"model": MEM0_RERANK_COHERE_MODEL}
@@ -118,6 +118,17 @@ class KnowledgeBaseAgent(BaseAgent):
             self.logger.error(f"Failed to query knowledge base: {e}")
             return "No relevant information found in the knowledge base."
 
+    def get_profile_summary(self) -> str:
+        """
+        Retrieves a comprehensive summary of the applicant's background, skills, and experience.
+
+        Returns:
+            str: Formatted summary of applicant profile facts from the knowledge base.
+        """
+        return self.query(
+            "Provide a comprehensive summary of the applicant's professional background, skills, and experience."
+        )
+
     async def close(self) -> None:
         """
         Asynchronously closes active database resources and explicitly releases
@@ -157,7 +168,7 @@ if __name__ == "__main__":
     # Standard entry test
     import asyncio
 
-    async def run_test():
+    async def run_test() -> None:
         kb = KnowledgeBaseAgent()
         kb.load_from_directory()
         logger.info("Test Query: What are the applicant's main skills?")
