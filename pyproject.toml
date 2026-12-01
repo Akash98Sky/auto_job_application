@@ -3,9 +3,7 @@ name = "auto-job-application"
 version = "0.1.0"
 description = "Automated job application agent using browser automation and LLMs"
 readme = "README.md"
-authors = [
-    { name = "Akash Mondal", email = "a98mondal@gmail.com" }
-]
+authors = [{ name = "Akash Mondal", email = "a98mondal@gmail.com" }]
 license = { text = "MIT" }
 requires-python = ">=3.13"
 dependencies = [
@@ -22,7 +20,6 @@ dependencies = [
 dev = [
     "pytest>=9.0.2",
     "pytest-asyncio>=0.23.0",
-    "graphifyy>=0.4.23",
     "ruff>=0.9.0",
     "mypy>=1.14.0",
 ]
@@ -40,10 +37,7 @@ apply = "auto_job_application:main"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-filterwarnings = [
-    "ignore::DeprecationWarning",
-    "ignore::UserWarning",
-]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
 
 # ── Ruff ──────────────────────────────────────────────────────────────────────
 # Docs: https://docs.astral.sh/ruff/configuration/

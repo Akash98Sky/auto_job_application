@@ -18,18 +18,14 @@ BROWSER_PROFILE_DIR = os.getenv("BROWSER_PROFILE_DIR", "Default")
 
 # Groq Model Configuration
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-BROWSER_AGENT_GROQ_MODEL = os.getenv(
-    "BROWSER_AGENT_GROQ_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"
-)
+BROWSER_AGENT_GROQ_MODEL = os.getenv("BROWSER_AGENT_GROQ_MODEL", "qwen/qwen3.8-27b")
 RESUME_AGENT_GROQ_MODEL = os.getenv("RESUME_AGENT_GROQ_MODEL", "llama-3.1-8b-instant")
 MEM0_LLM_GROQ_MODEL = os.getenv("MEM0_LLM_GROQ_MODEL", "openai/gpt-oss-120b")
 
 # Cohere Model Configuration
 COHERE_BASE_URL = "https://api.cohere.ai/compatibility/v1/"
 COHERE_API_KEY = os.getenv("COHERE_API_KEY", "")
-BROWSER_AGENT_COHERE_MODEL = os.getenv(
-    "BROWSER_AGENT_COHERE_MODEL", "command-a-03-2025"
-)
+BROWSER_AGENT_COHERE_MODEL = os.getenv("BROWSER_AGENT_COHERE_MODEL", "command-a-plus-05-2026")
 MEM0_EMBED_COHERE_MODEL = os.getenv("MEM0_EMBED_COHERE_MODEL", "embed-v4.0")
 MEM0_RERANK_COHERE_MODEL = os.getenv("MEM0_RERANK_COHERE_MODEL", "rerank-v4.0-fast")
 MEM0_LLM_COHERE_MODEL = os.getenv("MEM0_LLM_COHERE_MODEL", "command-a-plus-05-2026")

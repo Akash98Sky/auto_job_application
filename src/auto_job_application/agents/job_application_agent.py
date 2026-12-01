@@ -4,7 +4,8 @@ from pathlib import Path
 from browser_use import Agent, AgentHistoryList, BrowserSession, Tools
 from browser_use.llm import ChatOpenAI
 
-from ..config import BROWSER_AGENT_NVIDIA_MODEL, NVIDIA_API_KEY, NVIDIA_BASE_URL
+from ..config import BROWSER_AGENT_COHERE_MODEL, COHERE_API_KEY, COHERE_BASE_URL
+from ..llm import CohereCompatChatOpenAI
 from ..logger_config import get_logger
 from .base_agent import BaseAgent
 from .knowledge_base_agent import KnowledgeBaseAgent
@@ -45,10 +46,10 @@ class JobApplicationAgent(BaseAgent):
         super().__init__()
 
         # Setup LLM resources using injected model or fallback
-        self.llm = llm or ChatOpenAI(
-            model=BROWSER_AGENT_NVIDIA_MODEL,
-            base_url=NVIDIA_BASE_URL,
-            api_key=NVIDIA_API_KEY,
+        self.llm = llm or CohereCompatChatOpenAI(
+            base_url=COHERE_BASE_URL,
+            model=BROWSER_AGENT_COHERE_MODEL,
+            api_key=COHERE_API_KEY,
             reasoning_effort="low",
         )
 
@@ -87,9 +88,7 @@ class JobApplicationAgent(BaseAgent):
 
         # Convert to absolute path strings
         available_paths = [str(pdf_file.resolve()) for pdf_file in pdf_files]
-        self.logger.info(
-            f"Collected {len(available_paths)} resume file(s): {available_paths}"
-        )
+        self.logger.info(f"Collected {len(available_paths)} resume file(s): {available_paths}")
 
         return available_paths
 
@@ -168,9 +167,7 @@ class JobApplicationAgent(BaseAgent):
         if not job_description:
             job_description = "General Job Description"
 
-        self.logger.info(
-            f"Extracted job description length: {len(job_description)} characters"
-        )
+        self.logger.info(f"Extracted job description length: {len(job_description)} characters")
 
         # Select the most relevant resume based on extracted description
         best_resume_path = await self.resume_manager.get_best_resume(job_description)
@@ -188,8 +185,8 @@ class JobApplicationAgent(BaseAgent):
         Job URL: {job_url}
         At first, check the current URL is the job application URL. If not, navigate to the application form.
 
-        If the application requires a resume upload, click the upload button and select
-        the file at this absolute path: {best_resume_path}.
+        If the application requires a resume upload, do not click the visual Upload button to open a file picker;
+        use the upload_file action directly on the file input element. and upload the file at this absolute path: {best_resume_path}.
 
         When you encounter any form field that asks for personal information (name,
         contact details, education, work experience, skills, etc.), always use the

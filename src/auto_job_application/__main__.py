@@ -55,7 +55,7 @@ async def _async_main():
         #     logger.info(f"  - {job['url']}: {job['reasoning']}")
 
         # Example 2: Apply to a specific job URL
-        job_url = "https://www.digicert.com/careers?gh_jid=8505580002&gh_src=my.greenhouse.search"  # Provide target job URL
+        job_url = "https://www.digicert.com/careers?gh_jid=8929241002"  # Provide target job URL
         logger.info(f"Starting job application on: {job_url}")
 
         await asyncio.sleep(2)  # Add a delay to allow browser initialization
