@@ -2,8 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from auto_job_application.container import DEFAULT_CONFIG_PATH, ApplicationContainer
-from auto_job_application.nodes.agents import (
+from auto_job_application.agents import (
     JobApplier,
     JobExtractor,
     JobFinder,
@@ -11,6 +10,7 @@ from auto_job_application.nodes.agents import (
     KnowledgeBase,
     ResumeRanker,
 )
+from auto_job_application.container import DEFAULT_CONFIG_PATH, ApplicationContainer
 from auto_job_application.workflows import (
     ApplyUrlsWorkflow,
     SearchAndApplyWorkflow,
@@ -48,7 +48,7 @@ async def test_application_container_resolves_agents_and_workflows() -> None:
         assert logger_svc.get_logger("unit").name == "job_agent.unit"
         assert container.data_config().resumes_dir
         assert container.browser_config().max_tabs >= 1
-        assert container.llm_config().cohere.base_url
+        assert container.llm_config().providers["cohere"].base_url
         kb = container.knowledge_base()
         ranker = container.resume_ranker()
         finder = container.job_finder()

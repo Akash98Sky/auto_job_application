@@ -11,7 +11,7 @@ from mem0.configs.base import (
     VectorStoreConfig,
 )
 
-from ..models.config import CohereConfig, DataConfig
+from ..models.config import DataConfig, LLMConfig
 from .logger import LoggerService
 
 
@@ -21,18 +21,22 @@ class KnowledgeBaseService:
     def __init__(
         self,
         data_config: DataConfig | None = None,
-        cohere_config: CohereConfig | None = None,
+        llm_config: LLMConfig | None = None,
         data_dir: str | Path | None = None,
         logger_service: LoggerService = LoggerService(),
     ) -> None:
         self.data_config = data_config or DataConfig()
-        self.cohere_config = cohere_config or CohereConfig()
+        self.llm_config = llm_config or LLMConfig()
         self.logger = logger_service.get_logger(self.__class__.__name__)
         self.data_dir = Path(data_dir or self.data_config.knowledge_base_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
         qdrant_path = str(self.data_dir / "qdrant")
         history_db = str(self.data_dir / "memory_history.db")
+
+        mem0_llm_model = self.llm_config.purposes["mem0_llm"].model
+        mem0_embed_model = self.llm_config.purposes["mem0_embed"].model
+        mem0_rerank_model = self.llm_config.purposes["mem0_rerank"].model
 
         config = MemoryConfig(
             history_db_path=history_db,
@@ -45,14 +49,14 @@ class KnowledgeBaseService:
             ),
             llm=LlmConfig(
                 provider="langchain",
-                config={"model": ChatCohere(model=self.cohere_config.mem0_llm_model)},
+                config={"model": ChatCohere(model=mem0_llm_model)},
             ),
             embedder=EmbedderConfig(
                 provider="langchain",
-                config={"model": CohereEmbeddings(model=self.cohere_config.mem0_embed_model)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+                config={"model": CohereEmbeddings(model=mem0_embed_model)},  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
             ),
             reranker=RerankerConfig(
-                provider="cohere", config={"model": self.cohere_config.mem0_rerank_model}
+                provider="cohere", config={"model": mem0_rerank_model}
             ),
         )
         self.memory = Memory(config=config)

@@ -1,0 +1,14 @@
+job_search:
+  sites:
+    - indeed
+    - linkedin
+    - glassdoor
+  location: Bengaluru
+  country_indeed: India
+  is_remote: true
+  job_type: fulltime
+  hours_old: 72
+  distance: 50
+  linkedin_fetch_description: false
+  easy_apply: false
+  proxies: []

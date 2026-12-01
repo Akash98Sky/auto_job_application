@@ -5,9 +5,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
+from ..agents.base import BaseAgent
 from ..models.enums import WorkflowName
 from ..models.workflow import WorkflowState
-from ..nodes.base import BaseNode
 from .base import BaseWorkflow
 
 
@@ -18,12 +18,12 @@ class SearchAndApplyWorkflow(BaseWorkflow):
 
     def __init__(
         self,
-        load_profile: BaseNode,
-        search_jobs: BaseNode,
-        extract_jd: BaseNode,
-        filter_fit: BaseNode,
-        select_resume: BaseNode,
-        apply_job: BaseNode,
+        load_profile: BaseAgent,
+        search_jobs: BaseAgent,
+        extract_jd: BaseAgent,
+        filter_fit: BaseAgent,
+        select_resume: BaseAgent,
+        apply_job: BaseAgent,
     ) -> None:
         self.load_profile = load_profile
         self.search_jobs = search_jobs

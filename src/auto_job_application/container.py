@@ -6,20 +6,20 @@ from typing import Any
 from browser_use import Browser
 from dependency_injector import containers, providers
 
-from .models.config import (
-    AppConfig,
-    BrowserConfig,
-    CohereConfig,
-    DataConfig,
-    LLMConfig,
-)
-from .nodes.agents import (
+from .agents import (
     JobApplier,
     JobExtractor,
     JobFinder,
     JobFitAnalyzer,
     KnowledgeBase,
     ResumeRanker,
+)
+from .models.config import (
+    AppConfig,
+    BrowserConfig,
+    DataConfig,
+    LLMConfig,
+    UserProfileConfig,
 )
 from .services import (
     BrowserSessionService,
@@ -53,13 +53,13 @@ async def _browser_resource(
 
 async def _kb_store_resource(
     data_config: DataConfig,
-    cohere_config: CohereConfig,
+    llm_config: LLMConfig,
     logger_service: LoggerService,
 ) -> AsyncIterator[KnowledgeBaseService]:
     """Async resource provider managing KnowledgeBaseService lifecycle."""
     service = KnowledgeBaseService(
         data_config=data_config,
-        cohere_config=cohere_config,
+        llm_config=llm_config,
         logger_service=logger_service,
     )
     try:
@@ -84,8 +84,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
     data_config = providers.Factory(DataConfig.model_validate, config.data)
     browser_config = providers.Factory(BrowserConfig.model_validate, config.browser)
     llm_config = providers.Factory(LLMConfig.model_validate, config.llm)
-    cohere_config = providers.Factory(CohereConfig.model_validate, config.llm.cohere)
     app_config = providers.Factory(AppConfig.model_validate, config)
+    user_profile = providers.Factory(
+        UserProfileConfig.model_validate_yaml,
+        path=data_config.provided.profile_path,
+        missing_ok=True,
+    )
 
     # Infrastructure services
     logger_service = providers.Resource(_logger_resource)
@@ -102,7 +106,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     knowledge_base_service = providers.Resource(
         _kb_store_resource,
         data_config=data_config,
-        cohere_config=cohere_config,
+        llm_config=llm_config,
         logger_service=logger_service,
     )
     llm_provider_service = providers.Singleton(
@@ -132,7 +136,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         logger_service=logger_service,
     )
     job_finder = providers.Factory(
-        JobFinder, browser=browser, llm=browser_llm, logger_service=logger_service
+        JobFinder, user_profile=user_profile, logger_service=logger_service
     )
     job_fit_analyzer = providers.Factory(
         JobFitAnalyzer, llm=browser_llm, logger_service=logger_service

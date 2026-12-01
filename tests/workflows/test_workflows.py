@@ -3,11 +3,11 @@ from typing import Any
 from langgraph.checkpoint.memory import MemorySaver
 import pytest
 
+from auto_job_application.agents.base import BaseAgent
 from auto_job_application.container import ApplicationContainer
 from auto_job_application.main import load_workflow, run_workflow
 from auto_job_application.models.llm_responses import JobFitAnalysis
 from auto_job_application.models.workflow import ApplyResult, JobPosting, WorkflowState
-from auto_job_application.nodes.base import BaseNode
 from auto_job_application.workflows import (
     ApplyUrlsWorkflow,
     SearchAndApplyWorkflow,
@@ -15,7 +15,7 @@ from auto_job_application.workflows import (
 )
 
 
-class _StubNode(BaseNode):
+class _StubNode(BaseAgent):
     def __init__(self, name: str, fn: Any) -> None:
         self.name = name
         self._fn = fn
@@ -24,7 +24,7 @@ class _StubNode(BaseNode):
         return await self._fn(state)  # type: ignore[no-any-return]
 
 
-def _make_stub_nodes() -> dict[str, BaseNode]:
+def _make_stub_nodes() -> dict[str, BaseAgent]:
     async def load_profile(state: WorkflowState) -> dict[str, Any]:
         return {"profile_summary": "5 years Python & AWS"}
 
@@ -106,7 +106,7 @@ def _make_stub_nodes() -> dict[str, BaseNode]:
 @pytest.mark.asyncio
 async def test_search_and_apply_workflow() -> None:
     nodes = _make_stub_nodes()
-    wf = SearchAndApplyWorkflow(**nodes)  # type: ignore[arg-type]
+    wf = SearchAndApplyWorkflow(**nodes)
     final_state = await run_workflow(
         wf,
         WorkflowState(query="Python Engineer", max_jobs=5),

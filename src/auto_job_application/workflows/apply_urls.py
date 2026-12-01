@@ -5,9 +5,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
+from ..agents.base import BaseAgent
 from ..models.enums import WorkflowName
 from ..models.workflow import WorkflowState
-from ..nodes.base import BaseNode
 from .base import BaseWorkflow
 
 
@@ -18,9 +18,9 @@ class ApplyUrlsWorkflow(BaseWorkflow):
 
     def __init__(
         self,
-        extract_jd: BaseNode,
-        select_resume: BaseNode,
-        apply_job: BaseNode,
+        extract_jd: BaseAgent,
+        select_resume: BaseAgent,
+        apply_job: BaseAgent,
     ) -> None:
         self.extract_jd = extract_jd
         self.select_resume = select_resume

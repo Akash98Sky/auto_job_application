@@ -1,6 +1,7 @@
 data:
   knowledge_base_dir: ${KNOWLEDGE_BASE_DIR:user_data/knowledge_base}
   resumes_dir: ${RESUMES_DIR:user_data/resumes}
+  profile_path: ${PROFILE_PATH:user_data/profile.yml}
 
 browser:
   executable_path: ${BROWSER_EXECUTABLE_PATH:C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe}
@@ -10,20 +11,32 @@ browser:
   max_tabs: 1
 
 llm:
-  groq:
-    base_url: https://api.groq.com/openai/v1
-    api_key: ${GROQ_API_KEY:}
-    browser_model: ${BROWSER_AGENT_GROQ_MODEL:qwen/qwen3.8-27b}
-    resume_model: ${RESUME_AGENT_GROQ_MODEL:llama-3.1-8b-instant}
-    mem0_llm_model: ${MEM0_LLM_GROQ_MODEL:openai/gpt-oss-120b}
-  cohere:
-    base_url: https://api.cohere.ai/compatibility/v1/
-    api_key: ${COHERE_API_KEY:}
-    browser_model: ${BROWSER_AGENT_COHERE_MODEL:command-a-plus-05-2026}
-    mem0_embed_model: ${MEM0_EMBED_COHERE_MODEL:embed-v4.0}
-    mem0_rerank_model: ${MEM0_RERANK_COHERE_MODEL:rerank-v4.0-fast}
-    mem0_llm_model: ${MEM0_LLM_COHERE_MODEL:command-a-plus-05-2026}
-  nvidia:
-    base_url: https://integrate.api.nvidia.com/v1/
-    api_key: ${NVIDIA_API_KEY:}
-    browser_model: ${BROWSER_AGENT_NVIDIA_MODEL:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning}
+  providers:
+    groq:
+      base_url: https://api.groq.com/openai/v1
+      api_key: ${GROQ_API_KEY:}
+    cohere:
+      base_url: https://api.cohere.ai/compatibility/v1/
+      api_key: ${COHERE_API_KEY:}
+    nvidia:
+      base_url: https://integrate.api.nvidia.com/v1/
+      api_key: ${NVIDIA_API_KEY:}
+
+  purposes:
+    browser:
+      provider: ${BROWSER_LLM_PROVIDER:nvidia}
+      model: ${BROWSER_AGENT_MODEL:nvidia/nemotron-3.5-super-vl-120b-a12b}
+      reasoning_effort: medium
+    resume:
+      provider: ${RESUME_LLM_PROVIDER:groq}
+      model: ${RESUME_AGENT_MODEL:llama-3.1-8b-instant}
+      temperature: 0
+    mem0_llm:
+      provider: ${MEM0_LLM_PROVIDER:cohere}
+      model: ${MEM0_LLM_MODEL:command-a-plus-05-2026}
+    mem0_embed:
+      provider: ${MEM0_EMBED_PROVIDER:cohere}
+      model: ${MEM0_EMBED_MODEL:embed-v4.0}
+    mem0_rerank:
+      provider: ${MEM0_RERANK_PROVIDER:cohere}
+      model: ${MEM0_RERANK_MODEL:rerank-v4.0-fast}
